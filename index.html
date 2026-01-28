@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratorio Eléctrico Pro - Ley de Ohm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes flow {
+            from { stroke-dashoffset: 100; }
+            to { stroke-dashoffset: 0; }
+        }
+        .electron-flow {
+            stroke-dasharray: 10;
+            animation: flow 2s linear infinite;
+            display: none; /* Se activa con JS */
+        }
+        .bulb-glow {
+            transition: all 0.3s ease;
+        }
+        .broken-shake {
+            animation: shake 0.2s ease-in-out;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translate(0,0); }
+            25% { transform: translate(-2px, -2px); }
+            75% { transform: translate(2px, 2px); }
+        }
+        input[type=range] { accent-color: #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen font-sans text-gray-800">
+
+    <div class="max-w-5xl mx-auto p-4 md:p-8">
+        <!-- Cabecera -->
+        <div class="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 mb-6 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-black text-gray-900 flex items-center">
+                    <span class="text-yellow-500 mr-2">💡</span> Simulador Realista
+                </h1>
+                <p class="text-gray-500 font-medium">Cuidado con el voltaje... ¡o fundirás la bombilla!</p>
+            </div>
+            <div id="status-badge" class="px-6 py-2 rounded-full font-bold text-sm uppercase tracking-widest bg-gray-200 text-gray-600">
+                Circuito Abierto
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- CONTROLES -->
+            <div class="lg:col-span-1 space-y-6">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-gray-100">
+                    <h2 class="text-lg font-bold mb-6 flex items-center text-blue-600">
+                        🕹️ Panel de Control
+                    </h2>
+                    
+                    <!-- Interruptor -->
+                    <div class="mb-8 p-4 bg-gray-50 rounded-2xl border border-gray-100 flex items-center justify-between">
+                        <span class="font-bold text-gray-700">Interruptor:</span>
+                        <button id="switch-btn" class="w-16 h-8 bg-gray-300 rounded-full relative transition-colors duration-300">
+                            <div id="switch-dot" class="absolute left-1 top-1 w-6 h-6 bg-white rounded-full shadow-md transition-transform duration-300"></div>
+                        </button>
+                    </div>
+
+                    <!-- Voltaje -->
+                    <div class="mb-8">
+                        <div class="flex justify-between mb-2">
+                            <label class="font-bold text-gray-600">Voltaje: <span id="v-val" class="text-blue-600 text-xl">12V</span></label>
+                        </div>
+                        <input type="range" id="voltaje" min="0" max="60" value="12" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        <p class="text-[10px] text-gray-400 mt-1">Más voltios = Más fuerza para los electrones</p>
+                    </div>
+
+                    <!-- Resistencia -->
+                    <div class="mb-6">
+                        <div class="flex justify-between mb-2">
+                            <label class="font-bold text-gray-600">Resistencia: <span id="r-val" class="text-orange-600 text-xl">10Ω</span></label>
+                        </div>
+                        <input type="range" id="resistencia" min="1" max="100" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        <p class="text-[10px] text-gray-400 mt-1">Más Ohmios = Paso más difícil</p>
+                    </div>
+                </div>
+
+                <!-- Resumen técnico -->
+                <div class="bg-slate-900 text-white p-6 rounded-3xl shadow-xl">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-[10px] text-slate-400 font-bold uppercase">Corriente (I)</p>
+                            <p id="res-i" class="text-2xl font-mono font-bold text-blue-400">0.00 A</p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] text-slate-400 font-bold uppercase">Potencia (P)</p>
+                            <p id="res-p" class="text-2xl font-mono font-bold text-yellow-400">0.00 W</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VISUALIZACIÓN -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- El Circuito -->
+                <div class="bg-white p-8 rounded-3xl shadow-xl border border-gray-100 flex flex-col items-center relative min-h-[400px] justify-center overflow-hidden">
+                    
+                    <div id="explosion-msg" class="hidden absolute top-10 bg-red-600 text-white px-6 py-2 rounded-full font-bold z-10 animate-bounce">
+                        💥 ¡BUM! SOBRECARGA
+                    </div>
+
+                    <svg id="main-svg" viewBox="0 0 400 300" class="w-full max-w-md">
+                        <!-- Cableado -->
+                        <path d="M100,150 L100,50 L300,50 L300,150 L300,250 L100,250 L100,150" fill="none" stroke="#e2e8f0" stroke-width="8" stroke-linecap="round"/>
+                        <path id="electron-path" d="M100,150 L100,50 L300,50 L300,150 L300,250 L100,250 L100,150" fill="none" stroke="#3b82f6" stroke-width="8" stroke-linecap="round" class="electron-flow"/>
+
+                        <!-- Batería -->
+                        <g transform="translate(70, 120)">
+                            <rect x="0" y="0" width="60" height="60" fill="#1e293b" rx="4"/>
+                            <rect x="15" y="-10" width="30" height="10" fill="#ef4444" rx="2"/>
+                            <text x="30" y="38" fill="white" font-size="24" font-weight="black" text-anchor="middle">V</text>
+                        </g>
+
+                        <!-- Bombilla -->
+                        <g id="bulb-group" transform="translate(260, 110)">
+                            <!-- Cristal -->
+                            <circle id="bulb-glass" cx="40" cy="40" r="45" fill="rgba(241, 245, 249, 0.5)" stroke="#94a3b8" stroke-width="3" class="bulb-glow"/>
+                            <!-- Filamento -->
+                            <path id="bulb-filament" d="M30,55 Q40,15 50,55" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+                            <!-- Base -->
+                            <rect x="25" y="80" width="30" height="15" fill="#475569" rx="2"/>
+                        </g>
+                    </svg>
+
+                    <button id="reset-btn" class="hidden mt-6 bg-red-100 text-red-700 px-8 py-3 rounded-2xl font-black hover:bg-red-200 transition-all">
+                        🛒 PONER BOMBILLA NUEVA
+                    </button>
+                </div>
+
+                <!-- Info didáctica -->
+                <div class="bg-indigo-50 border-2 border-indigo-100 p-6 rounded-3xl">
+                    <h3 class="font-bold text-indigo-900 mb-2 flex items-center">
+                        <span class="mr-2">📝</span> Diario de Experimento
+                    </h3>
+                    <p id="experiment-log" class="text-sm text-indigo-700 italic">
+                        El circuito está apagado. No hay flujo de electrones.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Variables de estado
+        let isOn = false;
+        let isBroken = false;
+        const BREAK_THRESHOLD = 400; // Vatios máximos
+
+        // Elementos DOM
+        const vInput = document.getElementById('voltaje');
+        const rInput = document.getElementById('resistencia');
+        const vVal = document.getElementById('v-val');
+        const rVal = document.getElementById('r-val');
+        const resI = document.getElementById('res-i');
+        const resP = document.getElementById('res-p');
+        const switchBtn = document.getElementById('switch-btn');
+        const switchDot = document.getElementById('switch-dot');
+        const statusBadge = document.getElementById('status-badge');
+        const electronFlow = document.getElementById('electron-path');
+        const bulbGlass = document.getElementById('bulb-glass');
+        const bulbFilament = document.getElementById('bulb-filament');
+        const bulbGroup = document.getElementById('bulb-group');
+        const explosionMsg = document.getElementById('explosion-msg');
+        const resetBtn = document.getElementById('reset-btn');
+        const log = document.getElementById('experiment-log');
+
+        function update() {
+            const V = parseFloat(vInput.value);
+            const R = parseFloat(rInput.value);
+            
+            vVal.innerText = V + 'V';
+            rVal.innerText = R + 'Ω';
+
+            if (!isOn || isBroken) {
+                resI.innerText = "0.00 A";
+                resP.innerText = "0.00 W";
+                electronFlow.style.display = "none";
+                bulbGlass.style.fill = isBroken ? "#334155" : "rgba(241, 245, 249, 0.5)";
+                bulbGlass.style.filter = "none";
+                bulbFilament.style.stroke = isBroken ? "#1e293b" : "#64748b";
+                if (isBroken) {
+                    bulbFilament.setAttribute('d', 'M30,55 L35,45 M45,45 L50,55'); // Filamento roto
+                    log.innerText = "La bombilla se ha fundido por exceso de potencia. Necesitas una nueva.";
+                } else {
+                    log.innerText = "El interruptor está apagado. El circuito está abierto.";
+                }
+                return;
+            }
+
+            // Si está encendido y sano:
+            const I = V / R;
+            const P = V * I;
+
+            resI.innerText = I.toFixed(2) + " A";
+            resP.innerText = P.toFixed(2) + " W";
+
+            // Verificar si explota
+            if (P > BREAK_THRESHOLD) {
+                breakBulb();
+                return;
+            }
+
+            // Animación electrones
+            electronFlow.style.display = "block";
+            const duration = Math.max(0.05, 3 / (I + 0.1));
+            electronFlow.style.animationDuration = duration + "s";
+            electronFlow.style.strokeWidth = Math.min(12, 4 + I) + "px";
+
+            // Visual Bombilla
+            const intensity = Math.min(1, P / BREAK_THRESHOLD);
+            const glowSize = P / 10;
+            
+            if (P > 300) {
+                // Estado de aviso (naranja rojizo)
+                bulbGlass.style.fill = `rgba(251, 146, 60, ${0.5 + intensity/2})`;
+                bulbGlass.style.filter = `drop-shadow(0 0 ${glowSize}px #f97316)`;
+                bulbFilament.style.stroke = "#f97316";
+                log.innerText = "¡CUIDADO! La bombilla está muy caliente. Está cerca del límite.";
+            } else {
+                bulbGlass.style.fill = `rgba(253, 224, 71, ${intensity})`;
+                bulbGlass.style.filter = `drop-shadow(0 0 ${glowSize}px #fbbf24)`;
+                bulbFilament.style.stroke = "#f59e0b";
+                log.innerText = `La bombilla brilla con una potencia de ${P.toFixed(1)}W. Todo normal.`;
+            }
+        }
+
+        function breakBulb() {
+            isBroken = true;
+            explosionMsg.classList.remove('hidden');
+            bulbGroup.classList.add('broken-shake');
+            resetBtn.classList.remove('hidden');
+            statusBadge.innerText = "BOMBILLA FUNDIDA";
+            statusBadge.className = "px-6 py-2 rounded-full font-bold text-sm uppercase bg-red-600 text-white";
+            
+            setTimeout(() => {
+                bulbGroup.classList.remove('broken-shake');
+            }, 500);
+            update();
+        }
+
+        switchBtn.onclick = () => {
+            if (isBroken) return;
+            isOn = !isOn;
+            if (isOn) {
+                switchBtn.classList.replace('bg-gray-300', 'bg-blue-600');
+                switchDot.style.transform = "translateX(32px)";
+                statusBadge.innerText = "Circuito Cerrado";
+                statusBadge.className = "px-6 py-2 rounded-full font-bold text-sm uppercase bg-green-100 text-green-700";
+            } else {
+                switchBtn.classList.replace('bg-blue-600', 'bg-gray-300');
+                switchDot.style.transform = "translateX(0)";
+                statusBadge.innerText = "Circuito Abierto";
+                statusBadge.className = "px-6 py-2 rounded-full font-bold text-sm uppercase bg-gray-200 text-gray-600";
+            }
+            update();
+        };
+
+        resetBtn.onclick = () => {
+            isBroken = false;
+            isOn = false;
+            explosionMsg.classList.add('hidden');
+            resetBtn.classList.add('hidden');
+            bulbFilament.setAttribute('d', 'M30,55 Q40,15 50,55'); // Reparar filamento
+            
+            // Reset interruptor
+            switchBtn.className = "w-16 h-8 bg-gray-300 rounded-full relative transition-colors duration-300";
+            switchDot.style.transform = "translateX(0)";
+            statusBadge.innerText = "Circuito Abierto";
+            statusBadge.className = "px-6 py-2 rounded-full font-bold text-sm uppercase bg-gray-200 text-gray-600";
+            
+            update();
+        };
+
+        vInput.oninput = update;
+        rInput.oninput = update;
+
+        // Inicio
+        update();
+    </script>
+</body>
+</html>
